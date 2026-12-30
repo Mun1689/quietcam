@@ -136,6 +136,7 @@ svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentCol
 const $=i=>document.getElementById(i),video=$('video'),finder=$('finder');
 let stream=null,track=null,cap={},facing='environment',busy=false,shooting=false,ticking=null,wait=0,flash=false,torch=false,downloads=null;
 let zoom=1,lens=1,applied=1,unit=1,ev=1,mode=1;
+let resume=false; // 화면을 벗어나서 꺼진 경우에만 돌아올 때 다시 켠다
 let backId=null,ultraId=null,probed=false;
 const RATIO=[9/16,3/4,1],SIZE={width:{ideal:4032},height:{ideal:3024}};
 const KEEP=100,shots=[],inClaude=!!window.claude?.use,sleep=t=>new Promise(r=>setTimeout(r,t));
@@ -156,6 +157,8 @@ const front=()=>facing==='user';
 const live=on=>{$('shoot').disabled=$('flip').disabled=!on;$('zooms').hidden=!on;$('start').hidden=on;if(!on)$('res').textContent=''};
 function stop(){stream?.getTracks().forEach(t=>t.stop());stream=track=null;video.srcObject=null;torch=false}
 function idle(text,label='카메라 켜기'){cancel();stop();live(false);$('flash').disabled=true;$('msg').textContent=text;$('go').textContent=label}
+
+function pause(){idle('카메라를 잠시 껐어요.','다시 켜기');resume=true}
 
 const ask=v=>navigator.mediaDevices.getUserMedia({audio:false,video:{...v,...SIZE}});
 const capsOf=s=>s.getVideoTracks()[0].getCapabilities?.()||{};
@@ -183,7 +186,7 @@ async function getStream(){
 }
 
 async function open(z=1){
-  if(busy)return;busy=true;$('go').disabled=true;stop();
+  if(busy)return;busy=true;resume=false;$('go').disabled=true;stop();$('msg').textContent='카메라를 켜고 있어요. 허용할지 물으면 허용을 눌러 주세요.';
   try{
     if(!navigator.mediaDevices?.getUserMedia)throw{name:'NotSupported'};
     const s=await getStream();
@@ -193,7 +196,7 @@ async function open(z=1){
     unit=cap.zoom?.min>=10?100:1;applied=(track.getSettings?.().zoom||unit)/unit;
     $('flash').disabled=!front()&&!cap.torch;
     buttons();live(true);setZoom(z);
-    if(document.hidden)idle('카메라를 잠시 껐어요.','다시 켜기');
+    if(document.hidden)pause();
   }catch(e){
     lens=1;
     idle(e?.name==='NotFoundError'?'이 기기에서 카메라를 찾지 못했어요.'
@@ -201,6 +204,7 @@ async function open(z=1){
       :'카메라를 열 수 없어요. 카메라 권한을 허용한 뒤 다시 눌러 주세요. 다른 앱 안에서 열었다면 사파리에서 열어 주세요.','다시 켜기');
   }
   busy=false;$('go').disabled=false;
+  if(resume&&!document.hidden)open(zoom);
 }
 
 // 카메라 자체 확대를 먼저 쓰고, 모자란 만큼만 화면을 잘라 확대한다
@@ -383,7 +387,11 @@ $('more').onclick=()=>panel($('panel').hidden);
 $('flash').onclick=()=>{flash=!flash;sync()};
 $('ev').oninput=()=>{ev=+$('ev').value;render();press($('c-expo'),ev!==1)};
 $('modes').onclick=e=>{const b=e.target.closest('button');if(b&&!ticking)setMode(+b.dataset.m)};
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream)idle('카메라를 잠시 껐어요.','다시 켜기')});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){if(stream&&!busy)pause()}
+  else if(resume)open(zoom);
+});
+
 
 // 찍은 사진 보기와 저장
 const roll=$('roll'),at=()=>Math.min(shots.length-1,Math.round(roll.scrollLeft/(roll.clientWidth||1)));
@@ -404,6 +412,8 @@ $('save').onclick=async()=>{
     const t=await put(s);if(t)toast(t);
   }catch(e){if(e?.name!=='AbortError')$('hint').textContent='저장되지 않았어요. 사진을 길게 눌러 저장해 주세요.'}
 };
+// 열자마자 카메라를 켠다
+if(document.hidden)resume=true;else open();
 }
 </script>
 </body>
