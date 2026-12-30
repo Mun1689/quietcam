@@ -142,7 +142,7 @@ svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentCol
   <div id="roll"></div>
   <div id="sheet" hidden><div id="tiles"></div></div>
   <div id="picked" hidden><button id="pAll">전체 선택</button><button id="pSave">저장하기</button><button id="pDel">지우기</button></div>
-  <footer id="foot"><p id="hint">저장하기를 누르고 이미지 저장을 고르면 사진 앱에 들어가요. 최근 100장까지 남고, 페이지를 닫으면 사라져요.</p><button id="save">파일로 저장</button></footer>
+  <footer id="foot"><p id="hint">저장하기를 누르고 이미지 저장을 고르면 사진 앱에 들어가요. 최근 100장까지 이 폰에 남아요.</p><button id="save">파일로 저장</button></footer>
 </section>
 
 <script>
@@ -360,8 +360,9 @@ async function shoot(){
     el.width=el.height=mini.width=mini.height=0;
     if(!b)return;
     const d=new Date(),p=n=>String(n).padStart(2,'0');
-    shots.push({blob:b,small,url:URL.createObjectURL(b),name:`photo_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}_${String(d.getMilliseconds()).padStart(3,'0')}.jpg`});
-    if(shots.length>KEEP){URL.revokeObjectURL(shots.shift().url);toast(`${KEEP}장이 넘어서 가장 오래된 사진부터 지워져요`)}
+    shots.push({id:Date.now(),blob:b,small,url:URL.createObjectURL(b),name:`photo_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}_${String(d.getMilliseconds()).padStart(3,'0')}.jpg`});
+    remember(shots.at(-1));navigator.storage?.persist?.().catch(()=>{});
+    if(shots.length>KEEP){forget(shots.shift());toast(`${KEEP}장이 넘어서 가장 오래된 사진부터 지워져요`)}
     thumb();$('thumb').animate?.([{transform:'scale(.6)'},{transform:'scale(1)'}],{duration:180});
   }finally{
     $('white').hidden=true;if(torch){torch=false;apply()}
@@ -410,6 +411,28 @@ document.addEventListener('visibilitychange',()=>{
 });
 
 
+// 찍은 사진을 이 기기 안에만 보관한다 (IndexedDB). 껐다 켜도 남는다.
+const store=new Promise((ok,no)=>{
+  const q=indexedDB.open('quietcam',1);
+  q.onupgradeneeded=()=>q.result.createObjectStore('shots',{keyPath:'id'});
+  q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);
+});
+store.catch(()=>{});
+async function box(how,work){
+  const db=await store;
+  return new Promise((ok,no)=>{const t=db.transaction('shots',how),q=work(t.objectStore('shots'));t.oncomplete=()=>ok(q?.result);t.onerror=t.onabort=()=>no(t.error)});
+}
+const remember=({id,blob,small,name})=>box('readwrite',b=>b.put({id,blob,small,name})).catch(()=>toast('이 사진은 폰에 보관하지 못했어요. 바로 저장해 주세요.'));
+function forget(s){URL.revokeObjectURL(s.url);return box('readwrite',b=>b.delete(s.id)).catch(()=>{})}
+async function recall(){
+  try{
+    const old=(await box('readonly',b=>b.getAll())).filter(o=>!shots.some(s=>s.id===o.id));
+    shots.unshift(...old.map(o=>({...o,url:URL.createObjectURL(o.blob)})));
+    while(shots.length>KEEP)forget(shots.shift());
+    if($('view').hidden)thumb();
+  }catch{}
+}
+
 // 찍은 사진 보기와 저장
 const roll=$('roll'),at=()=>Math.min(shots.length-1,Math.round(roll.scrollLeft/(roll.clientWidth||1)));
 const pos=()=>{
@@ -445,7 +468,7 @@ $('pSave').onclick=async()=>{
 // 되돌릴 수 없어서 한 번 더 눌러야 지운다
 $('pDel').onclick=()=>{
   if(!sure){$('pDel').textContent=`${chosen.size}장 지울까요?`;sure=setTimeout(marks,3000);return}
-  for(let i=shots.length-1;i>=0;i--)if(chosen.has(shots[i]))URL.revokeObjectURL(shots.splice(i,1)[0].url);
+  for(let i=shots.length-1;i>=0;i--)if(chosen.has(shots[i]))forget(shots.splice(i,1)[0]);
   thumb();if(shots.length)showAll(shots.length-1);else{choosing(false);$('close').click()}
 };
 function layout(all){roll.hidden=$('foot').hidden=$('del').hidden=$('many').hidden=all;$('sheet').hidden=$('choose').hidden=!all;choosing(false)}
@@ -458,13 +481,14 @@ function showAll(i){
 $('thumb').onclick=()=>{$('view').hidden=false;$('save').textContent=inClaude?'파일로 저장':'저장하기';showOne(shots.length-1)};
 $('many').onclick=()=>showAll(at());
 $('close').onclick=()=>{choosing(false);$('view').hidden=true;roll.replaceChildren();$('tiles').replaceChildren()};
-$('del').onclick=()=>{const i=at();URL.revokeObjectURL(shots.splice(i,1)[0].url);thumb();if(shots.length)draw(Math.min(i,shots.length-1));else $('view').hidden=true};
+$('del').onclick=()=>{const i=at();forget(shots.splice(i,1)[0]);thumb();if(shots.length)draw(Math.min(i,shots.length-1));else $('view').hidden=true};
 $('save').onclick=async()=>{
   const s=shots[at()];if(!s)return;
   try{
     const t=await put(s);if(t)toast(t);
   }catch(e){if(e?.name!=='AbortError')$('hint').textContent='저장되지 않았어요. 사진을 길게 눌러 저장해 주세요.'}
 };
+recall();
 // 열자마자 카메라를 켠다
 if(document.hidden)resume=true;else open();
 }
