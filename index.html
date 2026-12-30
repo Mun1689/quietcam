@@ -98,6 +98,7 @@ svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentCol
 #evrow{display:flex;align-items:center;gap:12px;font-size:14px;font-weight:600;min-height:44px;padding:10px 8px 0}
 #ev{flex:1;accent-color:var(--on);height:32px}
 #src{margin:12px 0 0;font-size:13px;color:#d0d0d0;text-align:center}
+#info{margin:4px 0 0;font-size:13px;color:#d0d0d0;text-align:center}
 #toast{position:fixed;z-index:7;left:50%;transform:translateX(-50%);top:60px;width:max-content;max-width:calc(100vw - 32px);background:#000c;border-radius:20px;padding:8px 16px;font-size:14px;text-align:center;word-break:keep-all;pointer-events:none}
 #white{position:fixed;inset:0;z-index:8;background:#fff;pointer-events:none}
 </style>
@@ -106,6 +107,7 @@ svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentCol
   <div id="cells"></div>
   <label id="evrow" hidden>노출<input id="ev" type="range" min="0.6" max="1.6" step="0.05" value="1"></label>
   <p id="src">카메라를 켜면 원본 해상도가 나와요.</p>
+  <p id="info"></p>
 </div>
 <div id="toast" role="status" hidden></div>
 <div id="white" hidden></div>
@@ -153,6 +155,7 @@ let zoom=1,lens=1,applied=1,unit=1,ev=1,mode=1;
 let resume=false; // 화면을 벗어나서 꺼진 경우에만 돌아올 때 다시 켠다
 let backId=null,ultraId=null,probed=false;
 const RATIO=[9/16,3/4,1],SIZE={width:{ideal:4032},height:{ideal:3024}};
+const VERSION=6;
 const KEEP=100,shots=[],inClaude=!!window.claude?.use,sleep=t=>new Promise(r=>setTimeout(r,t));
 if(inClaude)window.claude.use('downloads').then(d=>{downloads=d;syncSave()}).catch(()=>{});
 let set={grid:false,sharp:true,mirror:false,style:0};
@@ -379,7 +382,19 @@ $('shoot').onclick=()=>{
   ticking=setInterval(()=>{if(--n)$('count').textContent=n;else{cancel();shoot()}},1000);
 };
 
-const panel=on=>{if(on)sync();$('panel').hidden=!on;$('more').setAttribute('aria-expanded',on)};
+async function info(){
+  let n;try{n=await box('readonly',b=>b.count())+'장'}catch{n='안 됨'}
+  $('info').textContent=`버전 ${VERSION}, 폰에 보관 ${n}`;
+}
+// 폰에 남아 있던 옛 페이지로 열렸으면 새 버전으로 한 번만 다시 연다
+async function update(){
+  try{
+    const t=await(await fetch(location.pathname,{cache:'reload'})).text(),v=+(t.match(/const VERSION=(\d+)/)||[])[1];
+    if(v>VERSION&&sessionStorage.getItem('updated')!==String(v)){sessionStorage.setItem('updated',v);location.reload();return true}
+  }catch{}
+  return false;
+}
+const panel=on=>{if(on){sync();info()}$('panel').hidden=!on;$('more').setAttribute('aria-expanded',on)};
 const setMode=m=>{mode=Math.max(0,Math.min(2,m));finder.style.setProperty('--r',RATIO[mode]);document.querySelectorAll('#modes button').forEach(b=>press(b,+b.dataset.m===mode));render()};
 const ic=d=>`<svg viewBox="0 0 24 24">${d}</svg>`;
 const CELLS=[
@@ -416,6 +431,7 @@ const store=new Promise((ok,no)=>{
   const q=indexedDB.open('quietcam',1);
   q.onupgradeneeded=()=>q.result.createObjectStore('shots',{keyPath:'id'});
   q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error);
+  setTimeout(()=>no(new Error('timeout')),6000);
 });
 store.catch(()=>{});
 async function box(how,work){
@@ -430,7 +446,7 @@ async function recall(){
     shots.unshift(...old.map(o=>({...o,url:URL.createObjectURL(o.blob)})));
     while(shots.length>KEEP)forget(shots.shift());
     if($('view').hidden)thumb();
-  }catch{}
+  }catch{toast('폰에 보관한 사진을 불러오지 못했어요.')}
 }
 
 // 찍은 사진 보기와 저장
@@ -490,7 +506,7 @@ $('save').onclick=async()=>{
 };
 recall();
 // 열자마자 카메라를 켠다
-if(document.hidden)resume=true;else open();
+Promise.race([update(),sleep(1500)]).then(again=>{if(again)return;if(document.hidden)resume=true;else open()});
 }
 </script>
 </body>
