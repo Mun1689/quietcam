@@ -122,13 +122,20 @@ svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentCol
 #view footer{flex-direction:column;gap:8px;padding-bottom:22px;text-align:center}
 #roll{flex:1;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory}
 #roll img{flex:0 0 100%;width:100%;height:100%;object-fit:contain;scroll-snap-align:center;-webkit-touch-callout:default}
+#sheet{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding-bottom:24px}
+#tiles button{aspect-ratio:1;background:#222 center/cover}
+#tiles button:focus-visible{outline-offset:-3px}
+#view header button{padding:0 6px}
+#view header div{display:flex;gap:10px}
 #hint{margin:0;font-size:14px;color:#c9c9c9;word-break:keep-all}
 #save{background:#fff;color:#000;font-weight:700;border-radius:24px;padding:0 26px}
 </style>
 <section id="view" aria-label="찍은 사진" hidden>
-  <header><button id="close">닫기</button><span id="pos"></span><button id="del">지우기</button></header>
+  <header><button id="close">닫기</button><span id="pos"></span><div><button id="many">모두 보기</button><button id="del">지우기</button></div></header>
   <div id="roll"></div>
-  <footer><p id="hint">저장하기를 누르고 이미지 저장을 고르면 사진 앱에 들어가요. 최근 100장까지 남고, 페이지를 닫으면 사라져요.</p><button id="save">파일로 저장</button></footer>
+  <div id="sheet" hidden><div id="tiles"></div></div>
+  <footer id="foot"><p id="hint">저장하기를 누르고 이미지 저장을 고르면 사진 앱에 들어가요. 최근 100장까지 남고, 페이지를 닫으면 사라져요.</p><button id="save">파일로 저장</button></footer>
 </section>
 
 <script>
@@ -340,10 +347,13 @@ async function shoot(){
     $('blink').animate?.([{opacity:1},{opacity:0}],{duration:180});
     if(set.sharp||ev!==1||look()[2])await enhance(ctx,w,h,set.sharp?.7:0,ev,look()[2]);
     const b=await new Promise(r=>el.toBlob(r,'image/jpeg',.97));
-    el.width=el.height=0;
+    const q=Math.min(w,h),mini=document.createElement('canvas');mini.width=mini.height=300;
+    mini.getContext('2d').drawImage(el,(w-q)/2,(h-q)/2,q,q,0,0,300,300);
+    const small=mini.toDataURL('image/jpeg',.8);
+    el.width=el.height=mini.width=mini.height=0;
     if(!b)return;
     const d=new Date(),p=n=>String(n).padStart(2,'0');
-    shots.push({blob:b,url:URL.createObjectURL(b),name:`photo_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`});
+    shots.push({blob:b,small,url:URL.createObjectURL(b),name:`photo_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`});
     if(shots.length>KEEP){URL.revokeObjectURL(shots.shift().url);toast(`${KEEP}장이 넘어서 가장 오래된 사진부터 지워져요`)}
     thumb();$('thumb').animate?.([{transform:'scale(.6)'},{transform:'scale(1)'}],{duration:180});
   }finally{
@@ -351,7 +361,7 @@ async function shoot(){
     shooting=false;$('shoot').disabled=!stream;
   }
 }
-function thumb(){const s=shots.at(-1);$('thumb').disabled=!s;$('thumb').style.backgroundImage=s?`url(${s.url})`:''}
+function thumb(){const s=shots.at(-1);$('thumb').disabled=!s;$('thumb').style.backgroundImage=s?`url(${s.small})`:''}
 function cancel(){clearInterval(ticking);ticking=null;$('count').hidden=true;$('shoot').classList.remove('wait');$('shoot').setAttribute('aria-label','사진 찍기')}
 $('shoot').onclick=()=>{
   if(ticking)return cancel();
@@ -396,6 +406,7 @@ document.addEventListener('visibilitychange',()=>{
 // 찍은 사진 보기와 저장
 const roll=$('roll'),at=()=>Math.min(shots.length-1,Math.round(roll.scrollLeft/(roll.clientWidth||1)));
 const pos=()=>{
+  if(roll.hidden)return;
   const i=at();$('pos').textContent=`${i+1} / ${shots.length}`;
   [...roll.children].forEach((m,n)=>{if(Math.abs(n-i)<2){if(!m.hasAttribute('src'))m.src=shots[n].url}else m.removeAttribute('src')});
 };
@@ -403,8 +414,16 @@ function draw(i){roll.replaceChildren(...shots.map((s,n)=>{const m=new Image();m
 function syncSave(){$('save').hidden=inClaude&&!downloads}
 syncSave();
 roll.addEventListener('scroll',pos);
-$('thumb').onclick=()=>{$('view').hidden=false;$('save').textContent=inClaude?'파일로 저장':'저장하기';draw(shots.length-1)};
-$('close').onclick=()=>{$('view').hidden=true;roll.replaceChildren()};
+function layout(all){roll.hidden=$('foot').hidden=$('del').hidden=$('many').hidden=all;$('sheet').hidden=!all}
+function showOne(i){layout(false);$('tiles').replaceChildren();draw(i)}
+function showAll(i){
+  roll.replaceChildren();layout(true);$('pos').textContent=`사진 ${shots.length}장`;
+  $('tiles').replaceChildren(...shots.map((s,n)=>{const b=document.createElement('button');b.style.backgroundImage=`url(${s.small})`;b.setAttribute('aria-label',`사진 ${n+1} 크게 보기`);b.onclick=()=>showOne(n);return b}));
+  $('tiles').children[i]?.scrollIntoView({block:'center'});
+}
+$('thumb').onclick=()=>{$('view').hidden=false;$('save').textContent=inClaude?'파일로 저장':'저장하기';showOne(shots.length-1)};
+$('many').onclick=()=>showAll(at());
+$('close').onclick=()=>{$('view').hidden=true;roll.replaceChildren();$('tiles').replaceChildren()};
 $('del').onclick=()=>{const i=at();URL.revokeObjectURL(shots.splice(i,1)[0].url);thumb();if(shots.length)draw(Math.min(i,shots.length-1));else $('view').hidden=true};
 $('save').onclick=async()=>{
   const s=shots[at()];if(!s)return;
