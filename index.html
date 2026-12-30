@@ -22,7 +22,8 @@ button:focus-visible{outline:2px solid var(--on);outline-offset:2px}
 button:disabled{opacity:.3}
 button[aria-pressed=true]{color:var(--on)}
 svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#app{height:100vh;height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+#app{height:100vh;height:100dvh;display:flex;flex-direction:column;align-items:center;--fh:min(133.33vw,100vh - 236px);--fh:min(133.33vw,100dvh - 236px)}
+#stage{flex:none;width:100%;height:var(--fh);display:flex}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -41,7 +42,7 @@ svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentCol
 </div>
 
 <style>
-#finder{--r:.75;position:relative;width:min(100vw,calc((100vh - 222px)*var(--r)));width:min(100vw,calc((100dvh - 222px)*var(--r)));aspect-ratio:var(--r);margin:auto;overflow:hidden;background:#111;touch-action:none}
+#finder{--r:.75;position:relative;width:min(100vw,calc(var(--fh)*var(--r)));aspect-ratio:var(--r);margin:auto;overflow:hidden;background:#111;touch-action:none}
 #video{width:100%;height:100%;object-fit:cover;display:block}
 #lines,#blink{position:absolute;inset:0;pointer-events:none}
 #lines{background:linear-gradient(#fff7,#fff7) 33.33% 0/1px 100%,linear-gradient(#fff7,#fff7) 66.66% 0/1px 100%,linear-gradient(#fff7,#fff7) 0 33.33%/100% 1px,linear-gradient(#fff7,#fff7) 0 66.66%/100% 1px;background-repeat:no-repeat}
@@ -58,7 +59,7 @@ svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentCol
 #start p{margin:0;max-width:300px;color:#c9c9c9;word-break:keep-all}
 #go{background:#fff;color:#000;font-weight:700;border-radius:26px;padding:12px 28px}
 </style>
-<div id="finder">
+<div id="stage"><div id="finder">
   <video id="video" playsinline muted autoplay></video>
   <div id="lines" hidden></div>
   <div id="count" aria-live="assertive" hidden></div>
@@ -72,10 +73,12 @@ svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentCol
   </div>
 </div>
 
+</div>
+
 <style>
 #modes{display:flex;gap:18px;font-size:14px;font-weight:600}
 #modes button{padding:0 10px}
-#bar{width:100%;max-width:520px;display:flex;justify-content:space-between;align-items:center;padding:0 26px 22px}
+#bar{width:100%;max-width:520px;display:flex;justify-content:space-between;align-items:center;padding:10px 26px 0}
 #thumb{width:52px;height:52px;border-radius:8px;background:#222 center/cover}
 #shoot{width:78px;height:78px;border-radius:50%;border:4px solid #fff;display:grid;place-items:center}
 #shoot i{pointer-events:none;width:62px;height:62px;border-radius:50%;background:#fff;transition:.12s}
@@ -83,11 +86,8 @@ svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentCol
 #shoot.wait i{width:28px;height:28px;border-radius:6px}
 #flip{width:52px;height:52px;border-radius:50%;background:#2a2a2a}
 </style>
-<div>
-  <div id="modes"><button data-m="0" aria-pressed="false">16:9</button><button data-m="1" aria-pressed="true">사진</button><button data-m="2" aria-pressed="false">정사각형</button></div>
-</div>
 <style>
-#panel{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:10px;width:min(100vw - 16px,460px);max-height:calc(100vh - 70px);overflow-y:auto;background:#2b2b2bd9;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-radius:40px;padding:0 18px 16px}
+#panel{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:28px;width:min(100vw - 16px,460px);max-height:calc(100vh - 70px);overflow-y:auto;background:#2b2b2bd9;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);border-radius:40px;padding:0 18px 16px}
 #shut{display:block;width:100%}
 #shut::before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:#fff9;margin:auto}
 #cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 6px}
@@ -116,12 +116,15 @@ svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentCol
   <button id="shoot" aria-label="사진 찍기" disabled><i></i></button>
   <button id="flip" aria-label="셀카와 후면 전환" disabled><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14.5 4l2.5-3M21 20v-6h-6"/></svg></button>
 </div>
+<div>
+  <div id="modes"><button data-m="0" aria-pressed="false">16:9</button><button data-m="1" aria-pressed="true">사진</button><button data-m="2" aria-pressed="false">정사각형</button></div>
+</div>
 </main>
 
 <style>
 #view{position:fixed;inset:0;z-index:9;background:#000;display:flex;flex-direction:column}
 #view header,#view footer{display:flex;justify-content:space-between;align-items:center;padding:8px 16px}
-#view footer{flex-direction:column;gap:8px;padding-bottom:22px;text-align:center}
+#view footer{flex-direction:column;gap:8px;padding-bottom:60px;text-align:center}
 #roll{flex:1;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory}
 #roll img{flex:0 0 100%;width:100%;height:100%;object-fit:contain;scroll-snap-align:center;-webkit-touch-callout:default}
 #sheet{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
@@ -131,7 +134,7 @@ svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentCol
 #tiles button{position:relative}
 #tiles [aria-pressed=true]::after{content:"";position:absolute;inset:0;border:4px solid var(--on);background:#0005}
 #tiles [aria-pressed=true]::before{content:"✓";position:absolute;z-index:1;right:8px;bottom:8px;width:26px;height:26px;border-radius:50%;background:var(--on);color:#000;font:700 16px/26px sans-serif;text-align:center}
-#picked{display:flex;justify-content:space-between;gap:8px;padding:10px 16px 22px}
+#picked{display:flex;justify-content:space-between;gap:8px;padding:10px 16px 60px}
 #picked button{padding:0 12px;font-weight:600}
 #pSave{background:#fff;color:#000;border-radius:24px}
 #view header button{padding:0 6px}
@@ -155,7 +158,7 @@ let zoom=1,lens=1,applied=1,unit=1,ev=1,mode=1;
 let resume=false; // 화면을 벗어나서 꺼진 경우에만 돌아올 때 다시 켠다
 let backId=null,ultraId=null,probed=false;
 const RATIO=[9/16,3/4,1],SIZE={width:{ideal:4032},height:{ideal:3024}};
-const VERSION=6;
+const VERSION=7;
 const KEEP=100,shots=[],inClaude=!!window.claude?.use,sleep=t=>new Promise(r=>setTimeout(r,t));
 if(inClaude)window.claude.use('downloads').then(d=>{downloads=d;syncSave()}).catch(()=>{});
 let set={grid:false,sharp:true,mirror:false,style:0};
