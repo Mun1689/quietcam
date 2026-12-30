@@ -126,15 +126,22 @@ svg{display:block;margin:auto;width:24px;height:24px;fill:none;stroke:currentCol
 #tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding-bottom:24px}
 #tiles button{aspect-ratio:1;background:#222 center/cover}
 #tiles button:focus-visible{outline-offset:-3px}
+#tiles button{position:relative}
+#tiles [aria-pressed=true]::after{content:"";position:absolute;inset:0;border:4px solid var(--on);background:#0005}
+#tiles [aria-pressed=true]::before{content:"✓";position:absolute;z-index:1;right:8px;bottom:8px;width:26px;height:26px;border-radius:50%;background:var(--on);color:#000;font:700 16px/26px sans-serif;text-align:center}
+#picked{display:flex;justify-content:space-between;gap:8px;padding:10px 16px 22px}
+#picked button{padding:0 12px;font-weight:600}
+#pSave{background:#fff;color:#000;border-radius:24px}
 #view header button{padding:0 6px}
 #view header div{display:flex;gap:10px}
 #hint{margin:0;font-size:14px;color:#c9c9c9;word-break:keep-all}
 #save{background:#fff;color:#000;font-weight:700;border-radius:24px;padding:0 26px}
 </style>
 <section id="view" aria-label="찍은 사진" hidden>
-  <header><button id="close">닫기</button><span id="pos"></span><div><button id="many">모두 보기</button><button id="del">지우기</button></div></header>
+  <header><button id="close">닫기</button><span id="pos"></span><div><button id="choose" aria-pressed="false" hidden>선택</button><button id="many">모두 보기</button><button id="del">지우기</button></div></header>
   <div id="roll"></div>
   <div id="sheet" hidden><div id="tiles"></div></div>
+  <div id="picked" hidden><button id="pAll">전체 선택</button><button id="pSave">저장하기</button><button id="pDel">지우기</button></div>
   <footer id="foot"><p id="hint">저장하기를 누르고 이미지 저장을 고르면 사진 앱에 들어가요. 최근 100장까지 남고, 페이지를 닫으면 사라져요.</p><button id="save">파일로 저장</button></footer>
 </section>
 
@@ -353,7 +360,7 @@ async function shoot(){
     el.width=el.height=mini.width=mini.height=0;
     if(!b)return;
     const d=new Date(),p=n=>String(n).padStart(2,'0');
-    shots.push({blob:b,small,url:URL.createObjectURL(b),name:`photo_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`});
+    shots.push({blob:b,small,url:URL.createObjectURL(b),name:`photo_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}_${String(d.getMilliseconds()).padStart(3,'0')}.jpg`});
     if(shots.length>KEEP){URL.revokeObjectURL(shots.shift().url);toast(`${KEEP}장이 넘어서 가장 오래된 사진부터 지워져요`)}
     thumb();$('thumb').animate?.([{transform:'scale(.6)'},{transform:'scale(1)'}],{duration:180});
   }finally{
@@ -414,16 +421,43 @@ function draw(i){roll.replaceChildren(...shots.map((s,n)=>{const m=new Image();m
 function syncSave(){$('save').hidden=inClaude&&!downloads}
 syncSave();
 roll.addEventListener('scroll',pos);
-function layout(all){roll.hidden=$('foot').hidden=$('del').hidden=$('many').hidden=all;$('sheet').hidden=!all}
+// 여러 장 고르기. chosen이 null이면 고르는 중이 아니다
+let chosen=null,sure=0;
+function marks(){
+  clearTimeout(sure);sure=0;
+  const n=chosen?.size||0;
+  [...$('tiles').children].forEach((b,i)=>chosen?press(b,chosen.has(shots[i])):b.removeAttribute('aria-pressed'));
+  $('pSave').disabled=$('pDel').disabled=!n;$('pDel').textContent='지우기';
+  $('pAll').textContent=n===shots.length?'전체 해제':'전체 선택';
+  if(!$('sheet').hidden)$('pos').textContent=chosen?`${n}장 선택`:`사진 ${shots.length}장`;
+}
+function choosing(on){chosen=on?new Set():null;$('picked').hidden=!on;$('choose').textContent=on?'취소':'선택';press($('choose'),on);marks()}
+$('choose').onclick=()=>choosing(!chosen);
+$('pAll').onclick=()=>{chosen=new Set(chosen.size===shots.length?[]:shots);marks()};
+$('pSave').onclick=async()=>{
+  const list=shots.filter(s=>chosen.has(s)),files=list.map(s=>new File([s.blob],s.name,{type:'image/jpeg'}));
+  try{
+    if(navigator.canShare?.({files}))await navigator.share({files});
+    else for(const s of list){await put(s);await sleep(200)}
+    choosing(false);
+  }catch(e){if(e?.name!=='AbortError')toast('저장되지 않았어요. 장수를 줄여서 다시 해주세요.')}
+};
+// 되돌릴 수 없어서 한 번 더 눌러야 지운다
+$('pDel').onclick=()=>{
+  if(!sure){$('pDel').textContent=`${chosen.size}장 지울까요?`;sure=setTimeout(marks,3000);return}
+  for(let i=shots.length-1;i>=0;i--)if(chosen.has(shots[i]))URL.revokeObjectURL(shots.splice(i,1)[0].url);
+  thumb();if(shots.length)showAll(shots.length-1);else{choosing(false);$('close').click()}
+};
+function layout(all){roll.hidden=$('foot').hidden=$('del').hidden=$('many').hidden=all;$('sheet').hidden=$('choose').hidden=!all;choosing(false)}
 function showOne(i){layout(false);$('tiles').replaceChildren();draw(i)}
 function showAll(i){
   roll.replaceChildren();layout(true);$('pos').textContent=`사진 ${shots.length}장`;
-  $('tiles').replaceChildren(...shots.map((s,n)=>{const b=document.createElement('button');b.style.backgroundImage=`url(${s.small})`;b.setAttribute('aria-label',`사진 ${n+1} 크게 보기`);b.onclick=()=>showOne(n);return b}));
+  $('tiles').replaceChildren(...shots.map((s,n)=>{const b=document.createElement('button');b.style.backgroundImage=`url(${s.small})`;b.setAttribute('aria-label',`사진 ${n+1} 크게 보기`);b.onclick=()=>{if(!chosen)return showOne(n);chosen.has(s)?chosen.delete(s):chosen.add(s);marks()};return b}));
   $('tiles').children[i]?.scrollIntoView({block:'center'});
 }
 $('thumb').onclick=()=>{$('view').hidden=false;$('save').textContent=inClaude?'파일로 저장':'저장하기';showOne(shots.length-1)};
 $('many').onclick=()=>showAll(at());
-$('close').onclick=()=>{$('view').hidden=true;roll.replaceChildren();$('tiles').replaceChildren()};
+$('close').onclick=()=>{choosing(false);$('view').hidden=true;roll.replaceChildren();$('tiles').replaceChildren()};
 $('del').onclick=()=>{const i=at();URL.revokeObjectURL(shots.splice(i,1)[0].url);thumb();if(shots.length)draw(Math.min(i,shots.length-1));else $('view').hidden=true};
 $('save').onclick=async()=>{
   const s=shots[at()];if(!s)return;
